@@ -92,16 +92,6 @@ function AssistantMessageBlock({
         </div>
       )}
 
-      {message.sciteFallbackUsed && (
-        <div
-          data-testid="scite-fallback-badge"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-[#F7F7F8] px-2.5 py-1 text-xs text-[#5A5755] dark:border-white/15 dark:bg-[#161618] dark:text-[#9D9795]"
-        >
-          <BookOpen className="h-3.5 w-3.5 text-[#CEB888]" />
-          <span>Scite not connected — showing general guidance</span>
-        </div>
-      )}
-
       {/* Markdown Body with Clickable [1], [2] Citations */}
       <MarkdownWithCitations
         content={message.content}
