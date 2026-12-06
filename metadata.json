@@ -1,0 +1,6 @@
+{
+  "name": "BoilerFit",
+  "description": "Schedule-aware AI fitness coach, 7-day split planner, and evidence-backed workout tracker.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
