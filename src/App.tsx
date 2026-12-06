@@ -282,12 +282,6 @@ export default function App() {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       };
-      if (settings.sciteApiKeyOverride.trim()) {
-        headers['x-scite-api-key'] = settings.sciteApiKeyOverride.trim();
-      }
-      if (settings.sciteEndpointUrl.trim()) {
-        headers['x-scite-endpoint'] = settings.sciteEndpointUrl.trim();
-      }
 
       const res = await fetch('/api/chat', {
         method: 'POST',
@@ -308,9 +302,6 @@ export default function App() {
 
       type ChatDonePayload = {
         reply: string;
-        scitePapers?: ChatMessage['scitePapers'];
-        consensus?: ChatMessage['consensus'];
-        sciteFallbackUsed?: boolean;
         isHealthRelated?: boolean;
         adjustment?: WorkoutAdjustmentPayload;
       };
@@ -358,9 +349,6 @@ export default function App() {
         role: 'assistant',
         content: donePayload?.reply || 'Done.',
         createdAt: new Date().toISOString(),
-        scitePapers: donePayload?.scitePapers,
-        consensus: donePayload?.consensus,
-        sciteFallbackUsed: donePayload?.sciteFallbackUsed,
         isHealthRelated: donePayload?.isHealthRelated,
         adjustment: donePayload?.adjustment,
         adjustmentApplied: null,

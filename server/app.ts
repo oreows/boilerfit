@@ -5,7 +5,6 @@ import {
   getGroqModel,
   runCoachChatTurn,
 } from './groq.ts';
-import { querySciteLiterature } from './scite.ts';
 import type { DailyWorkoutLog, DayKey, DayPlan, WeeklySchedule } from '../src/types/fitness.ts';
 
 export function createApiApp(): express.Express {
@@ -18,7 +17,6 @@ export function createApiApp(): express.Express {
       provider: 'groq',
       model: getGroqModel(),
       groqConfigured: Boolean(process.env.GROQ_API_KEY),
-      sciteConfigured: Boolean(process.env.SCITE_API_KEY),
     });
   });
 
@@ -42,53 +40,6 @@ export function createApiApp(): express.Express {
     }
   });
 
-  // Scite API proxy (supports POST and GET, plus optional Settings test overrides via headers)
-  const handleSciteProxy = async (req: express.Request, res: express.Response) => {
-    try {
-      const query =
-        typeof req.body?.query === 'string'
-          ? req.body.query.trim()
-          : typeof req.query.q === 'string'
-            ? req.query.q.trim()
-            : typeof req.query.term === 'string'
-              ? req.query.term.trim()
-              : 'creatine supplementation resistance training';
-
-      const limit = Number(req.body?.limit ?? req.query.limit ?? 5) || 5;
-      const apiKeyOverride =
-        typeof req.headers['x-scite-api-key'] === 'string'
-          ? req.headers['x-scite-api-key']
-          : undefined;
-      const endpointOverride =
-        typeof req.headers['x-scite-endpoint'] === 'string'
-          ? req.headers['x-scite-endpoint']
-          : undefined;
-
-      const result = await querySciteLiterature({
-        query,
-        limit,
-        apiKeyOverride,
-        endpointOverride,
-      });
-
-      return res.json(result);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Scite proxy error';
-      return res.status(500).json({
-        connected: false,
-        configured: false,
-        httpStatus: 500,
-        endpointUsed: '',
-        preview: message,
-        error: message,
-        papers: [],
-      });
-    }
-  };
-
-  app.post('/api/scite', handleSciteProxy);
-  app.get('/api/scite', handleSciteProxy);
-
   // Schedule-aware AI coach chat endpoint with SSE status streaming
   app.post('/api/chat', async (req, res) => {
     const body = req.body as {
@@ -111,15 +62,6 @@ export function createApiApp(): express.Express {
       });
     }
 
-    const apiKeyOverride =
-      typeof req.headers['x-scite-api-key'] === 'string'
-        ? req.headers['x-scite-api-key']
-        : undefined;
-    const endpointOverride =
-      typeof req.headers['x-scite-endpoint'] === 'string'
-        ? req.headers['x-scite-endpoint']
-        : undefined;
-
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -138,8 +80,6 @@ export function createApiApp(): express.Express {
         todayKey: body.todayKey,
         todayPlan: body.todayPlan,
         todayLog: body.todayLog,
-        sciteApiKeyOverride: apiKeyOverride,
-        sciteEndpointOverride: endpointOverride,
         onStatus: (status) => {
           sendEvent('status', status);
         },

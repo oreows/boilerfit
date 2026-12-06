@@ -63,22 +63,6 @@ export interface DailyWorkoutLog {
   updatedAt: string;
 }
 
-export interface ScitePaper {
-  id: string;
-  title: string;
-  authors: string[];
-  year: number | null;
-  journal?: string;
-  doi?: string;
-  url?: string;
-  supporting: number;
-  mentioning: number;
-  contrasting: number;
-  snippet?: string;
-}
-
-export type ConsensusLevel = 'strong' | 'mixed' | 'emerging';
-
 export interface WorkoutAdjustmentPayload {
   summary: string;
   dayKey?: DayKey;
@@ -104,9 +88,6 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   createdAt: string;
-  scitePapers?: ScitePaper[];
-  consensus?: ConsensusLevel;
-  sciteFallbackUsed?: boolean;
   isHealthRelated?: boolean;
   adjustment?: WorkoutAdjustmentPayload;
   adjustmentApplied?: 'today' | 'template' | null;
@@ -122,6 +103,4 @@ export interface ChatThread {
 export interface AppSettings {
   theme: 'dark' | 'light';
   defaultRestSeconds: number;
-  sciteApiKeyOverride: string;
-  sciteEndpointUrl: string;
 }

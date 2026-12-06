@@ -1,13 +1,10 @@
 import type {
-  ConsensusLevel,
   DailyWorkoutLog,
   DayKey,
   DayPlan,
-  ScitePaper,
   WeeklySchedule,
   WorkoutAdjustmentPayload,
 } from '../src/types/fitness.ts';
-import { querySciteLiterature } from './scite.ts';
 
 const GROQ_CHAT_COMPLETIONS_URL = 'https://api.groq.com/openai/v1/chat/completions';
 export const DEFAULT_GROQ_MODEL = 'llama-3.3-70b-versatile';
@@ -309,29 +306,6 @@ const GROQ_COACH_TOOLS: GroqToolDefinition[] = [
   {
     type: 'function',
     function: {
-      name: 'search_scite_literature',
-      description:
-        'Search peer-reviewed scientific literature via Scite for questions about health, nutrition, supplements (creatine, protein, caffeine), injury prevention, recovery, sleep, hypertrophy science, or exercise physiology.',
-      parameters: {
-        type: 'object',
-        properties: {
-          query: {
-            type: 'string',
-            description:
-              'Focused academic search query, e.g., "creatine timing resistance training hypertrophy"',
-          },
-          topicSummary: {
-            type: 'string',
-            description: 'Brief 3-6 word summary of the scientific topic being checked',
-          },
-        },
-        required: ['query'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
       name: 'propose_workout_adjustment',
       description:
         'Propose a concrete modification to today’s workout or a day in the weekly schedule whenever the user asks to swap an exercise, make a movement joint-friendly, add/remove cardio, change sets/reps, or convert a day to a rest day.',
@@ -393,26 +367,6 @@ const GROQ_COACH_TOOLS: GroqToolDefinition[] = [
   },
 ];
 
-function computeServerConsensus(papers: ScitePaper[]): ConsensusLevel {
-  if (!papers || papers.length === 0) return 'emerging';
-  let supporting = 0;
-  let contrasting = 0;
-  let mentioning = 0;
-  for (const p of papers) {
-    supporting += Math.max(0, p.supporting || 0);
-    contrasting += Math.max(0, p.contrasting || 0);
-    mentioning += Math.max(0, p.mentioning || 0);
-  }
-  const total = supporting + contrasting;
-  if (total === 0) return mentioning >= 10 ? 'mixed' : 'emerging';
-  const ratio = supporting / total;
-  if (supporting >= 3 && ratio >= 0.75) return 'strong';
-  if ((contrasting > 0 && ratio >= 0.35 && ratio < 0.75) || (contrasting >= supporting && total >= 2)) {
-    return 'mixed';
-  }
-  return 'emerging';
-}
-
 function formatScheduleForPrompt(
   schedule: WeeklySchedule,
   todayKey: DayKey,
@@ -453,16 +407,11 @@ export interface ChatTurnInput {
   todayKey: DayKey;
   todayPlan: DayPlan;
   todayLog?: DailyWorkoutLog;
-  sciteApiKeyOverride?: string;
-  sciteEndpointOverride?: string;
   onStatus?: (status: { phase: string; detail?: string }) => void;
 }
 
 export interface ChatTurnOutput {
   reply: string;
-  scitePapers: ScitePaper[];
-  consensus?: ConsensusLevel;
-  sciteFallbackUsed: boolean;
   isHealthRelated: boolean;
   adjustment?: WorkoutAdjustmentPayload;
 }
@@ -476,11 +425,9 @@ ${scheduleContext}
 
 RULES:
 1. First verify the user's message is about health, fitness, workouts, nutrition, supplements, injury, sleep, or recovery. If it is off-topic (not health/fitness related), politely decline without calling tools and redirect back to their training plan.
-2. Whenever the user asks about health, nutrition, supplements, injury, pain, recovery, sleep, cardio interference, or exercise science, ALWAYS call the \`search_scite_literature\` tool first to check peer-reviewed studies.
-3. When \`search_scite_literature\` returns connected papers, reference them inline using bracketed numbers like [1], [2] matching the returned paper indices (1-based). Do NOT invent DOIs or fake citations.
-4. If \`search_scite_literature\` reports that Scite is not connected, still give clear, conservative, evidence-based coaching guidance without fabricating fake citation numbers.
-5. Whenever the user asks to swap an exercise, modify today's workout, make a movement joint-friendly, or adjust their weekly plan, ALWAYS call \`propose_workout_adjustment\` with a concrete structured payload so the UI renders one-click "Apply to Today Only" and "Update Weekly Template" buttons.
-6. Keep responses concise, structured, practical for someone on the gym floor, and formatted with clean Markdown.`;
+2. For health, nutrition, supplements, injury, recovery, sleep, cardio interference, or exercise-science questions, give clear, conservative, evidence-based coaching guidance without fabricating fake citation numbers or DOIs.
+3. Whenever the user asks to swap an exercise, modify today's workout, make a movement joint-friendly, or adjust their weekly plan, ALWAYS call \`propose_workout_adjustment\` with a concrete structured payload so the UI renders one-click "Apply to Today Only" and "Update Weekly Template" buttons.
+4. Keep responses concise, structured, practical for someone on the gym floor, and formatted with clean Markdown.`;
 }
 
 function safeParseToolArgs(rawArgs: string | undefined): Record<string, unknown> {
@@ -514,9 +461,6 @@ export async function runCoachChatTurn(input: ChatTurnInput): Promise<ChatTurnOu
     })),
   ];
 
-  let scitePapers: ScitePaper[] = [];
-  let sciteFallbackUsed = false;
-  let isHealthRelated = false;
   let adjustment: WorkoutAdjustmentPayload | undefined;
   let finalReply = '';
 
@@ -565,58 +509,7 @@ export async function runCoachChatTurn(input: ChatTurnInput): Promise<ChatTurnOu
       const fnName = call.function?.name;
       const args = safeParseToolArgs(call.function?.arguments);
 
-      if (fnName === 'search_scite_literature') {
-        isHealthRelated = true;
-        const query = String(args.query || args.topicSummary || 'resistance training science');
-        input.onStatus?.({
-          phase: 'searching_scite',
-          detail: 'Searching peer-reviewed studies via Scite...',
-        });
-
-        const sciteRes = await querySciteLiterature({
-          query,
-          limit: 5,
-          apiKeyOverride: input.sciteApiKeyOverride,
-          endpointOverride: input.sciteEndpointOverride,
-        });
-
-        if (sciteRes.connected && sciteRes.papers.length > 0) {
-          scitePapers = sciteRes.papers;
-          sciteFallbackUsed = false;
-          conversation.push({
-            role: 'tool',
-            tool_call_id: call.id,
-            name: fnName,
-            content: JSON.stringify({
-              connected: true,
-              papers: scitePapers.map((p, idx) => ({
-                citationIndex: idx + 1,
-                title: p.title,
-                year: p.year,
-                supporting: p.supporting,
-                mentioning: p.mentioning,
-                contrasting: p.contrasting,
-                snippet: p.snippet,
-              })),
-              instruction:
-                'Cite these studies inline using [1], [2], etc. matching citationIndex.',
-            }),
-          });
-        } else {
-          sciteFallbackUsed = true;
-          conversation.push({
-            role: 'tool',
-            tool_call_id: call.id,
-            name: fnName,
-            content: JSON.stringify({
-              connected: false,
-              reason: sciteRes.error || 'Scite returned no papers or key is not configured.',
-              instruction:
-                'Provide clear, evidence-based guidance from general sports science without inventing specific paper citations.',
-            }),
-          });
-        }
-      } else if (fnName === 'propose_workout_adjustment') {
+      if (fnName === 'propose_workout_adjustment') {
         adjustment = {
           summary: String(args.summary || 'Update workout routine'),
           dayKey: (typeof args.dayKey === 'string' && DAY_KEYS.includes(args.dayKey as DayKey)
@@ -659,11 +552,11 @@ export async function runCoachChatTurn(input: ChatTurnInput): Promise<ChatTurnOu
     }
   }
 
+  const resolvedReply = finalReply || 'I reviewed your schedule and prepared the details above.';
+  const isHealthRelated = !/strictly limited to health and fitness/i.test(resolvedReply);
+
   return {
-    reply: finalReply || 'I reviewed your schedule and prepared the details above.',
-    scitePapers,
-    consensus: scitePapers.length > 0 ? computeServerConsensus(scitePapers) : undefined,
-    sciteFallbackUsed,
+    reply: resolvedReply,
     isHealthRelated,
     adjustment,
   };

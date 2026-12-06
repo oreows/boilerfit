@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   analyzeSplitHealth,
   applyWorkoutAdjustmentToPlan,
-  computeSciteConsensus,
   countPlannedDays,
   createEmptyDayLog,
   createEmptySchedule,
@@ -101,28 +100,6 @@ test('day completion stats & weekly adherence compute accurately for lifting and
   const adherence = getWeeklyAdherence(schedule, { [weekDates.sun]: sunLog }, weekDates);
   assert.equal(adherence.completedDays, 1);
   assert.equal(adherence.totalDays, 7);
-});
-
-test('scite consensus meter classifies strong, mixed, and emerging evidence', () => {
-  assert.equal(computeSciteConsensus([]), 'emerging');
-  assert.equal(
-    computeSciteConsensus([
-      { id: '1', title: 'A', authors: [], year: 2023, supporting: 12, mentioning: 40, contrasting: 1 },
-    ]),
-    'strong'
-  );
-  assert.equal(
-    computeSciteConsensus([
-      { id: '2', title: 'B', authors: [], year: 2022, supporting: 4, mentioning: 20, contrasting: 4 },
-    ]),
-    'mixed'
-  );
-  assert.equal(
-    computeSciteConsensus([
-      { id: '3', title: 'C', authors: [], year: 2025, supporting: 0, mentioning: 3, contrasting: 0 },
-    ]),
-    'emerging'
-  );
 });
 
 test('applyWorkoutAdjustmentToPlan swaps a single exercise in-place cleanly', () => {

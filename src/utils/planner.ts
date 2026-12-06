@@ -1,11 +1,9 @@
 import type {
-  ConsensusLevel,
   DailyWorkoutLog,
   DayKey,
   DayPlan,
   ExerciseCategory,
   ExerciseItem,
-  ScitePaper,
   SetLog,
   WeeklySchedule,
   WorkoutAdjustmentPayload,
@@ -367,36 +365,6 @@ export function getLastSessionForExercise(
     }
   }
   return [];
-}
-
-export function computeSciteConsensus(papers: ScitePaper[]): ConsensusLevel {
-  if (!papers || papers.length === 0) return 'emerging';
-  let supporting = 0;
-  let contrasting = 0;
-  let mentioning = 0;
-
-  for (const p of papers) {
-    supporting += Math.max(0, p.supporting || 0);
-    contrasting += Math.max(0, p.contrasting || 0);
-    mentioning += Math.max(0, p.mentioning || 0);
-  }
-
-  const totalEvaluated = supporting + contrasting;
-  if (totalEvaluated === 0) {
-    return mentioning >= 10 ? 'mixed' : 'emerging';
-  }
-
-  const ratio = supporting / totalEvaluated;
-  if (supporting >= 3 && ratio >= 0.75) {
-    return 'strong';
-  }
-  if (contrasting > 0 && ratio >= 0.35 && ratio < 0.75) {
-    return 'mixed';
-  }
-  if (contrasting >= supporting && totalEvaluated >= 2) {
-    return 'mixed';
-  }
-  return 'emerging';
 }
 
 export function applyWorkoutAdjustmentToPlan(

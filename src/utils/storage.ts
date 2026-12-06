@@ -18,8 +18,6 @@ const KEYS = {
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   defaultRestSeconds: 90,
-  sciteApiKeyOverride: '',
-  sciteEndpointUrl: 'https://api.scite.ai/api_partner/search',
 };
 
 function safeParse<T>(raw: string | null, fallback: T): T {
@@ -110,14 +108,12 @@ export function saveChatThreads(threads: ChatThread[]): void {
 export function loadSettings(): AppSettings {
   if (typeof window === 'undefined') return DEFAULT_SETTINGS;
   const parsed = safeParse<Partial<AppSettings>>(localStorage.getItem(KEYS.SETTINGS), {});
-  const migratedEndpoint =
-    !parsed.sciteEndpointUrl || parsed.sciteEndpointUrl === 'https://api.scite.ai/search'
-      ? DEFAULT_SETTINGS.sciteEndpointUrl
-      : parsed.sciteEndpointUrl;
   return {
-    ...DEFAULT_SETTINGS,
-    ...parsed,
-    sciteEndpointUrl: migratedEndpoint,
+    theme: parsed.theme === 'light' ? 'light' : 'dark',
+    defaultRestSeconds:
+      typeof parsed.defaultRestSeconds === 'number' && parsed.defaultRestSeconds > 0
+        ? parsed.defaultRestSeconds
+        : DEFAULT_SETTINGS.defaultRestSeconds,
   };
 }
 
